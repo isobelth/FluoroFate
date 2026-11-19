@@ -2,35 +2,66 @@
 
 **A graphical user interface for time-resolved single-cell analysis of fluorescent reporter dynamics in multi-channel timelapse microscopy data.**
 
-FluoroFate is a point-and-click desktop application that takes multi-channel timelapse or static TIFF images and performs automated cell segmentation and fluorescence thresholding — with cell tracking and temporal fate classification added for timelapses — all without requiring the user to write any code. The interface is built on [napari](https://napari.org/), providing interactive visualisation of every stage of the analysis so that results can be inspected and verified as you go.
+FluoroFate allows you to take multi-channel timelapse or static tifs and perform automated cell segmentation, thresholding, tracking, and fate classification, all without writing code. The interface is built on [napari](https://napari.org/), so you can interatively visualise each stage of the analysis as you go.
 
-The tool was developed to enable researchers without programming experience to perform rigorous, reproducible single-cell fluorescence quantification. It integrates established image analysis tools — [Cellpose](https://www.cellpose.org/) for segmentation and [TrackMate](https://imagej.net/plugins/trackmate/) for tracking — into a unified workflow with a consistent graphical interface, removing the need to move data between different software packages or write custom analysis scripts. Cells can alternatively be segmented directly from nuclear, cytoplasmic or membrane fluorescence channels, without Cellpose.
+Fluorofate integrates established image analysis tools ([Cellpose](https://www.cellpose.org/) for segmentation and [TrackMate](https://imagej.net/plugins/trackmate/) for tracking) into a unified workflow, removing the need to move data between different software packages or write custom analysis scripts. For users without a GPU, cells can also be segmented directly from fluorescent markers, without Cellpose.
 
 FluoroFate is generalisable to any combination of fluorescence channels and cell fate question. The work accompanying this tool used it to classify apoptotic and non-apoptotic cell death with Annexin V and propidium iodide (PI), and to follow FUCCI cell-cycle reporters combined with a caspase-3/7 activity reporter. The tool is equally applicable to any experiment in which fluorescent signals must be assigned to individual tracked cells over time.
 
----
+![FluoroFate step by step on a FUCCI + caspase-3 timelapse: raw timelapse, segment, link, track, threshold, classify, fate](images/readme/fluorofate_demo.gif)
+
+## Why Follow Single Cells Over Time?
+
+Cells decide to divide, arrest or die over time, and each cell differently — so two treatments can reach the same endpoint by very different routes.
+
+![Illustrative graph: two drugs reach the same percentage of dead cells at 24 hours, one immediately and one after a delay](images/readme/why_same_endpoint.svg)
+
+Fluorescent reporters let you watch these decisions in living cells — for example Annexin V / PI for cell death, and FUCCI for the cell cycle.
+
+![Schematics of the Annexin V / PI and FUCCI reporter assays](images/readme/assays.svg)
+
+An endpoint assay only sees the last timepoint (dashed box), where very different behaviours can look identical. The biology is in the order and timing of each cell's signals, which only timelapse imaging keeps.
+
+![Illustrative grids: two different cell behaviours give an identical last timepoint, for both Annexin V / PI and FUCCI](images/readme/endpoint_vs_timelapse.svg)
+
+### Why FluoroFate?
+
+Analysing timelapses usually means juggling several programs and custom scripts, and repeating the whole chain by hand whenever one setting changes.
+
+![A typical multi-program analysis workflow and the tables it produces](images/readme/bottleneck.svg)
+
+FluoroFate puts the whole workflow into one window, in six steps, with the result of each step shown on your images as you go.
+
+![The six steps of FluoroFate, next to a screenshot of the analysis page](images/readme/fluorofate_steps.svg)
 
 ## Overview of the Analysis Pipeline
 
-The pipeline integrates cell segmentation, cell tracking, fluorescence thresholding, and temporal fate classification into a single analysis framework. The interface guides you through the analysis as a sequence of pages (upload → segmentation → channels and thresholds → tracking → analysis), with the result of each step shown in napari as you go; you can go **← Back** to change settings. Segmentation, tracking and analysis each save their outputs to disk as soon as they finish, and you can enter the pipeline at a later stage by uploading label images or linked tracks from a previous run (see [Using Existing Label Images](#using-existing-label-images)). Threshold previews are not saved, and FluoroFate does not keep a record of the Cellpose and TrackMate settings you used, so note them down.
+The pipeline integrates cell segmentation, cell tracking, fluorescence thresholding, and temporal fate classification into a single analysis framework. The interface guides you through the analysis as a sequence of pages (upload → segmentation → channels and thresholds → tracking → analysis), with the result of each step shown in napari as you go. Segmentation, tracking and analysis each save their outputs to disk as soon as they finish, and you can enter the pipeline at a later stage by uploading label images or linked tracks from a previous run (see [Using Existing Label Images](#using-existing-label-images)).
 
 ![Pipeline overview — segment, track, and identify positive cells](images/image1.png)
 
 ### Stage 1: Cell Segmentation
 
-Cells can be segmented in one of two ways, chosen on the page that asks **How would you like to segment your cells?**
+Segmentation gives every cell in every frame its own label. Cells can be segmented in one of two ways:
+
+![The segmentation options: Cellpose (built-in or custom model) or fluorescence markers (nuclear only, nuclear + cyto, nuclear + membrane, cyto only)](images/readme/segmentation_options.svg)
 
 **Cellpose (default).** Image are segmented frame-by-frame using Cellpose. A lower-bound cell area can be set to exclude debris or small artefacts. Either Cellpose's built-in model (Cellpose-SAM) or a user-supplied custom model can be used. If a nuclear stain is used for segmentation, identified nuclear labels can be expanded without overlap by up to 50 pixels to approximate the cell area. The first time Cellpose runs, it downloads its built-in model (about 1.2 GB), which needs an internet connection!
 GPU acceleration is advised for Cellpose segmentation (check [Installation step 4](#4-create-the-fluorofate-environment)). If you don´t have a GPU, consider using fluorescence segmentation (see below).
-Segmentation outputs are saved as labelled mask stacks for downstream tracking.
-
-Cellpose results are kept for the session: if you return to the Cellpose page without changing the images or the settings (including the **Save labels to** folder), the button changes to **Use existing segmentation →** and the previous labels are reused instead of re-running Cellpose. Only the most recent Cellpose run is kept, and it is forgotten when you click **Analyse Another Dataset** or restart the notebook.
 
 **Fluorescence segmentation.** If you have a nuclear or cytoplasmic marker (optionally with a membrane marker alongside a nuclear one), cells can instead be segmented by thresholding those channels. Supported combinations are *Cyto only*, *Nuclear only*, *Nuclear + Cyto* and *Nuclear + Membrane*. With a nuclear channel, nuclei (objects smaller than 30 pixels are ignored) are used as seeds: with *Nuclear + Cyto* they are grown to fill the thresholded cytoplasm; with *Nuclear + Membrane* each cell is the area enclosed by membrane signal around its nucleus (a nucleus whose membrane outline has a gap, so that it opens onto the background, gives no cell); and with *Nuclear only* each nucleus is expanded outwards by up to 50 pixels until it meets its neighbours, without overlapping them (untick **Nuclear only: expand each nucleus into a cell** to keep just the nuclei). With *Cyto only*, the thresholded cytoplasm is split into individual cells directly. A **Preview (current frame)** button segments the frame currently in view so that settings can be checked before the whole stack is processed.
 
 Whichever method you use, the channel(s) used for segmentation are reserved and cannot also be analysed as fluorescent reporters. Cellpose and fluorescence segmentation save files with the same names, so if you try both methods, give each its own **Save labels to** folder.
 
 ### Stage 2: Cell Tracking
+
+Tracking links each cell from frame to frame, so it keeps one identity (and one colour) for the whole movie, even as it moves or divides.
+
+![The TrackMate tracking page](images/readme/tracking.svg)
+
+![Raw timelapse, every cell outlined, and the same colour kept for the same cell over time (staurosporine-treated)](images/readme/tracking_treated.gif)
+
+![Raw timelapse, every cell outlined, and the same colour kept for the same cell over time (untreated)](images/readme/tracking_untreated.gif)
 
 Segmented objects are linked across time using TrackMate, which is run headlessly through PyImageJ — there is no need to open FIJI or interact with Java directly. Cell tracks are linked using the segmented cell masks and the Advanced Kalman Tracker. Configurable tracking parameters are **Initial search radius** (TrackMate's initial linking distance), **Search radius** (the Kalman search radius) and **Max frame gap** (the number of frames a cell can disappear before its track is closed); distances are in pixels. Optional track splitting (on by default) supports lineage-aware analyses: TrackMate follows cells through division, and FluoroFate then ends the mother's track at the division and follows each daughter as a new cell, recording mother–daughter relationships as hierarchical lineage identifiers (e.g. `3` → `3.1`, `3.2` → `3.1.1`, `3.1.2`). **Max splitting distance** sets how far a daughter's centre can be from her mother's for TrackMate to count it as a division. A relabelled stack with consistent cell identities across time is generated from the segmentation masks and TrackMate output. Cells that TrackMate does not link to any other frame, and cells whose centre lies outside their own outline (e.g. crescent-shaped cells), are left out of this stack and therefore out of the analysis.
 
@@ -39,6 +70,10 @@ Segmented objects are linked across time using TrackMate, which is run headlessl
 For a single-frame image there is nothing to link across time, so the tracking page is skipped automatically and TrackMate and Java are never started. The segmentation labels are passed directly to a simplified single-frame analysis (see [Single-Frame (2D) Analysis](#single-frame-2d-analysis)).
 
 ### Stage 3: Fluorescence Thresholding and Fate Assignment
+
+Thresholding decides which pixels count as signal for each reporter; you can check the result on your images before running anything slow.
+
+![Naming reporters and checking thresholds in napari](images/readme/thresholds.svg)
 
 Thresholds are chosen and previewed on the **Channels and Thresholds** page, which comes straight after segmentation and before the tracking page; they are applied to the tracked cells when you run the analysis. Every fluorescence channel that is not used for segmentation can be analysed: the page offers one row for every channel except one (the number of channels minus one), and any row can be skipped. Each channel is given a name of your choice (used in layer names, plot legends and CSV column headers) and its own thresholding method. Each fluorescence channel is Gaussian-blurred and thresholded independently, frame by frame, using one of several selectable global thresholding methods or a fixed numeric cut-off. Clicking **Apply Thresholds** displays the resulting positive masks in napari, using exactly the same blur and threshold as the analysis, so you can check the thresholds before continuing. In folder mode, only the first image (in filename order) is shown, so automatic thresholds may behave differently on the other images.
 
@@ -164,14 +199,16 @@ The FluoroFate interface is a single **FluoroFate** dock widget on the right sid
 - **Analyse Another Dataset** appears after a successful analysis run. It clears the viewer and all settings and returns to the upload page.
 - Problems (missing inputs, invalid values, mismatched files) are reported in pop-up warning messages, and errors are also printed in the notebook output.
 
+![The upload page and the Cellpose segmentation page](images/readme/upload_and_cellpose.svg)
+
 ### 1. Upload Your Data
 
-| Parameter                | Default    | Description                                                                                                      |
-| ------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------- |
-| Image / Folder dropdown  | Image      | `Image` runs on one TIFF; `Folder` batches every TIFF in a folder (non-recursive) with the same settings         |
-| Original Image (Stack)   | *(empty)*  | **Required.** The multi-channel TIFF (or folder of TIFFs) to analyse                                             |
-| (Stack of) Labels        | *(empty)*  | Optional pre-computed label stack(s); skips segmentation (see [Using Existing Label Images](#using-existing-label-images)) |
-| (Stack of) Linked Tracks | *(empty)*  | Optional linked label stack(s); skips segmentation and tracking                                                  |
+| Parameter                | Default     | Description                                                                                                               |
+| ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Image / Folder dropdown  | Image       | `Image` runs on one TIFF; `Folder` batches every TIFF in a folder (non-recursive) with the same settings              |
+| Original Image (Stack)   | *(empty)* | **Required.** The multi-channel TIFF (or folder of TIFFs) to analyse                                                |
+| (Stack of) Labels        | *(empty)* | Optional pre-computed label stack(s); skips segmentation (see [Using Existing Label Images](#using-existing-label-images)) |
+| (Stack of) Linked Tracks | *(empty)* | Optional linked label stack(s); skips segmentation and tracking                                                           |
 
 If neither labels nor linked tracks are given, **Next →** opens the segmentation method page. Otherwise it goes straight to **Channels and Thresholds**.
 
@@ -181,37 +218,37 @@ Choose **Segment using Cellpose (GPU advised!)** (default) or **Segment using fl
 
 ### 3a. Cellpose Segmentation
 
-| Parameter                              | Default                             | Description                                                                                         |
-| -------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Channel To Segment Cells/Nuclei From   | 0                                   | Channel index Cellpose segments from, plus an optional display name (e.g. `Brightfield`)             |
-| Use custom model?                      | Unticked                            | Tick to choose a custom Cellpose model file; otherwise the built-in model is used                   |
-| Segmenting nuclei? Expand each into a cell | Unticked                        | Tick when segmenting a nuclear stain: each nucleus is grown outwards (up to 50 px) until it meets its neighbours |
-| Min cell size (pixels)                 | 15                                  | Minimum object area in pixels (whole number)                                                        |
-| Save labels to                         | `FluoroFate_Segmentation`           | Folder for the label stacks; defaults to a sub-folder next to the original image(s)                  |
+| Parameter                                  | Default                     | Description                                                                                                      |
+| ------------------------------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Channel To Segment Cells/Nuclei From       | 0                           | Channel index Cellpose segments from, plus an optional display name (e.g. `Brightfield`)                       |
+| Use custom model?                          | Unticked                    | Tick to choose a custom Cellpose model file; otherwise the built-in model is used                                |
+| Segmenting nuclei? Expand each into a cell | Unticked                    | Tick when segmenting a nuclear stain: each nucleus is grown outwards (up to 50 px) until it meets its neighbours |
+| Min cell size (pixels)                     | 15                          | Minimum object area in pixels (whole number)                                                                     |
+| Save labels to                             | `FluoroFate_Segmentation` | Folder for the label stacks; defaults to a sub-folder next to the original image(s)                              |
 
 **Segment all frames →** runs Cellpose on every frame of every image, then opens **Channels and Thresholds**. GPU use is automatic; there is no GPU setting. If Cellpose has already been run in this session on the same (unmodified) images with the same channel, model, minimum size, nuclear expansion setting and save folder, and its label files are still in that folder, the page shows *"✓ Cellpose has already been run with these settings - its labels will be reused."* and the button changes to **Use existing segmentation →**. If the settings differ, it shows *"Settings differ from the previous Cellpose run - Cellpose will run again."*
 
 ### 3b. Fluorescence Segmentation
 
-| Parameter      | Default                   | Description                                                                                 |
-| -------------- | ------------------------- | ------------------------------------------------------------------------------------------- |
-| Nuclear        | `-` / Otsu                | Channel and thresholding method for a nuclear marker (`-` = not used)                       |
-| Membrane       | `-` / Otsu                | Channel and thresholding method for a membrane marker (used together with Nuclear)          |
-| Cyto           | `-` / Mean                | Channel and thresholding method for a cytoplasmic marker                                    |
-| Nuclear only: expand each nucleus into a cell | Ticked | *Nuclear only*: grow each nucleus outwards (up to 50 px) until it meets its neighbours; untick to keep just the nuclei |
-| Save labels to | `FluoroFate_Segmentation` | Folder for the label stacks; defaults to a sub-folder next to the original image(s)          |
+| Parameter                                     | Default                     | Description                                                                                                              |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Nuclear                                       | `-` / Otsu                | Channel and thresholding method for a nuclear marker (`-` = not used)                                                  |
+| Membrane                                      | `-` / Otsu                | Channel and thresholding method for a membrane marker (used together with Nuclear)                                       |
+| Cyto                                          | `-` / Mean                | Channel and thresholding method for a cytoplasmic marker                                                                 |
+| Nuclear only: expand each nucleus into a cell | Ticked                      | *Nuclear only*: grow each nucleus outwards (up to 50 px) until it meets its neighbours; untick to keep just the nuclei |
+| Save labels to                                | `FluoroFate_Segmentation` | Folder for the label stacks; defaults to a sub-folder next to the original image(s)                                      |
 
 Fill in the channels you have: *Cyto only*, *Nuclear only*, *Nuclear + Cyto* or *Nuclear + Membrane*. When this page opens, the raw channels are shown in the viewer so you can move to a representative frame. **Preview (current frame)** segments only that frame; **Segment all frames →** segments every frame of every image and opens **Channels and Thresholds**.
 
 ### 4. Channels and Thresholds
 
-| Parameter                                             | Default                     | Description                                                                                                       |
-| ----------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Channel Your Labels were Built From (Visualisation Only) | 0                        | Shown only when labels/linked tracks were uploaded: the channel the labels came from, plus an optional name. This channel is excluded from the analysis |
-| Channel (one row per fluorescence channel)            | 1, 2, …                     | Channel index for this row; choose `-` to skip the row                                                            |
-| Channel name                                          | `Channel 1`, `Channel 2`, … | Name used in layer names, plot legends and CSV column headers; leave blank to skip the row                        |
-| Threshold method                                      | Otsu                        | `Mean`, `Otsu`, `Yen`, `Triangle`, `Minimum` or `Numeric` (see [Thresholding Methods](#thresholding-methods))     |
-| Numeric threshold                                     | *(empty)*                   | Appears when `Numeric` is selected; a fixed intensity cut-off                                                     |
+| Parameter                                                | Default                          | Description                                                                                                                                             |
+| -------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel Your Labels were Built From (Visualisation Only) | 0                                | Shown only when labels/linked tracks were uploaded: the channel the labels came from, plus an optional name. This channel is excluded from the analysis |
+| Channel (one row per fluorescence channel)               | 1, 2, …                         | Channel index for this row; choose `-` to skip the row                                                                                                |
+| Channel name                                             | `Channel 1`, `Channel 2`, … | Name used in layer names, plot legends and CSV column headers; leave blank to skip the row                                                              |
+| Threshold method                                         | Otsu                             | `Mean`, `Otsu`, `Yen`, `Triangle`, `Minimum` or `Numeric` (see [Thresholding Methods](#thresholding-methods))                                |
+| Numeric threshold                                        | *(empty)*                      | Appears when `Numeric` is selected; a fixed intensity cut-off                                                                                         |
 
 One row is offered for every channel except one (the number of channels minus one). **Apply Thresholds** checks your choices (a channel cannot be used twice, or used both for segmentation and analysis) and displays each named channel in its colour together with its positive mask (`{name}_segmentation`) in napari. **Next →** is enabled once thresholds have been applied, and opens the **2D Analysis** page for a single-frame image, the **Analysis** page for a timelapse with uploaded linked tracks, and **TrackMate Tracking** for any other timelapse.
 
@@ -219,30 +256,30 @@ Channel names must be unique (a repeated name silently overwrites the other chan
 
 ### 5. TrackMate Tracking
 
-| Parameter              | Default                    | Description                                                                 |
-| ---------------------- | -------------------------- | --------------------------------------------------------------------------- |
-| Initial search radius  | 30                         | TrackMate initial linking distance (pixels)                                 |
-| Search radius          | 150                        | TrackMate Kalman search radius (pixels)                                     |
-| Max frame gap          | 3                          | Maximum frames a cell can be absent before the track is terminated          |
-| Allow track splitting? | Ticked                     | Lets TrackMate follow a cell through division; each daughter is then analysed as a new cell linked to its mother (see [Stage 2](#stage-2-cell-tracking)) |
-| Max splitting distance | 15                         | Furthest a daughter's centre can be from her mother's for TrackMate to record a division (pixels); greyed out when splitting is unticked |
-| Save tracks to         | `FluoroFate_Linked_Tracks` | Folder for the tracking outputs; defaults to a sub-folder next to the original image(s) |
+| Parameter              | Default                      | Description                                                                                                                                             |
+| ---------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial search radius  | 30                           | TrackMate initial linking distance (pixels)                                                                                                             |
+| Search radius          | 150                          | TrackMate Kalman search radius (pixels)                                                                                                                 |
+| Max frame gap          | 3                            | Maximum frames a cell can be absent before the track is terminated                                                                                      |
+| Allow track splitting? | Ticked                       | Lets TrackMate follow a cell through division; each daughter is then analysed as a new cell linked to its mother (see [Stage 2](#stage-2-cell-tracking)) |
+| Max splitting distance | 15                           | Furthest a daughter's centre can be from her mother's for TrackMate to record a division (pixels); greyed out when splitting is unticked                |
+| Save tracks to         | `FluoroFate_Linked_Tracks` | Folder for the tracking outputs; defaults to a sub-folder next to the original image(s)                                                                 |
 
 **Track** runs TrackMate on every label stack, displays the linked cells and their tracks in napari (divisions appear as branching tracks), then opens the **Analysis** page.
 
 ### 6. Analysis
 
-| Parameter                         | Default                     | Description                                                                                                              |
-| --------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Analysis type dropdown            | Dynamic                     | `Persistent`, `Dynamic`, or `FUCCI/C3*` (offered when at least three channels are analysed) — see [Analysis Modes](#analysis-modes) |
-| Which channel corresponds to C3*  | First channel               | FUCCI/C3\* only: the persistent (e.g. caspase-3) reporter channel                                                         |
-| Tie-break order                   | Channel order               | Persistent only: drag to reorder. If a cell first becomes positive for more than one channel in the same frame, it is assigned to whichever is highest in the list |
-| Plots to generate                 | All ticked                  | `% positive over time`, `Cell fate timelines (one line per cell, coloured by fate)`, `Cell trajectories (XY position, coloured by fate)` |
-| Real times and positions / Zero tracks | Real times and positions | Timelines and trajectories either use real times and XY positions, or shift every cell to start at t=0 and x,y=0,0 |
-| Save analysis to                  | `FluoroFate_Analysis`       | Output folder (one sub-folder per image); defaults to a sub-folder next to the original image(s)                         |
-| Combine all Images / Plot Images Separately | Combine all Images | Folder mode only. Not yet active: every image is currently analysed and saved separately                       |
-| % Of Frames a Cell Must Appear In | 40                          | Cells tracked in fewer than this percentage of frames are left out of the percentage tables and plots                    |
-| Save plots as type                | PNG                         | Any combination of `PNG`, `JPEG`, `SVG`, `PDF`                                                                           |
+| Parameter                                   | Default                  | Description                                                                                                                                                        |
+| ------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Analysis type dropdown                      | Dynamic                  | `Persistent`, `Dynamic`, or `FUCCI/C3*` (offered when at least three channels are analysed) — see [Analysis Modes](#analysis-modes)                          |
+| Which channel corresponds to C3*            | First channel            | FUCCI/C3\* only: the persistent (e.g. caspase-3) reporter channel                                                                                                  |
+| Tie-break order                             | Channel order            | Persistent only: drag to reorder. If a cell first becomes positive for more than one channel in the same frame, it is assigned to whichever is highest in the list |
+| Plots to generate                           | All ticked               | `% positive over time`, `Cell fate timelines (one line per cell, coloured by fate)`, `Cell trajectories (XY position, coloured by fate)`                     |
+| Real times and positions / Zero tracks      | Real times and positions | Timelines and trajectories either use real times and XY positions, or shift every cell to start at t=0 and x,y=0,0                                                 |
+| Save analysis to                            | `FluoroFate_Analysis`  | Output folder (one sub-folder per image); defaults to a sub-folder next to the original image(s)                                                                   |
+| Combine all Images / Plot Images Separately | Combine all Images       | Folder mode only. Not yet active: every image is currently analysed and saved separately                                                                           |
+| % Of Frames a Cell Must Appear In           | 40                       | Cells tracked in fewer than this percentage of frames are left out of the percentage tables and plots                                                              |
+| Save plots as type                          | PNG                      | Any combination of `PNG`, `JPEG`, `SVG`, `PDF`                                                                                                             |
 
 **Run analysis** analyses every image and overlays the classified cells for the first image in napari. You can change the analysis type or plot options and click **Run analysis** again without re-running segmentation or tracking (but see the note on `per_frame_cells.csv` under [Output Files](#per-cell-per-frame-output)). To change thresholds, go **← Back** to **Channels and Thresholds**, click **Apply Thresholds**, then **Next →**. For a timelapse without uploaded linked tracks, this opens a fresh **TrackMate Tracking** page with the default settings, and **Track** must be run again (re-enter any tracking settings you changed); the **Analysis** page options are also reset.
 
@@ -255,6 +292,10 @@ For single-frame images, the analysis page simply asks where to save the results
 ## Analysis Modes
 
 FluoroFate offers three analysis modes, selected on the **Analysis** page. They answer different biological questions; you can run one mode, then change the selection and click **Run analysis** again to compare them without re-running the pipeline (each mode's percentage tables and plots are kept side by side, but `per_frame_cells.csv` is overwritten; see [Output Files](#output-files)).
+
+**Persistent** mode keeps the first signal a cell shows, for irreversible events such as death. **Dynamic** mode re-reads each cell at every frame, for states that come and go such as cell-cycle phase.
+
+![The same two cells read in persistent and dynamic mode](images/readme/analysis_modes.svg)
 
 ### Persistent Mode
 
@@ -308,20 +349,28 @@ Because automatic thresholds are recalculated for every frame, a frame with no g
 
 Each step saves its outputs to its own folder, chosen on that step's page. By default these are sub-folders next to the original image(s): `FluoroFate_Segmentation`, `FluoroFate_Linked_Tracks` and `FluoroFate_Analysis`.
 
+The main result is a table with one row per cell per frame, where your question (e.g. *which signal came first?*) is a column, plus plots.
+
+![The analysis page, an excerpt of the per-cell, per-frame table, and example plots](images/readme/outputs.svg)
+
+![Every tracked cell coloured by fate across the whole field of view, with the percentage of cells in each state over time](images/readme/whole_field_fates.gif)
+
+![One cell followed through the whole movie: raw, segmented and tracked, and coloured by fate, with its per-frame calls and reporter signals](images/readme/single_cell_fate.gif)
+
 ### Segmentation and Tracking Outputs
 
-| File                                                         | Description                                                                                                   |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `FluoroFate_Segmentation/<image>_segmentation.tif`           | Segmentation masks (T, Y, X), uint16 — from Cellpose or fluorescence segmentation (the two use the same name, so a later run overwrites an earlier one in the same folder) |
-| `FluoroFate_Linked_Tracks/<labels>/linked_labels_trackmate.tiff` | Labels with consistent cell identities across time (T, Y, X), uint32 — one sub-folder per label stack     |
-| `FluoroFate_Linked_Tracks/<labels>/trackmate_tracks.csv`     | TrackMate output for each tracked cell at each frame: `track_id` (one per cell, so after a division each daughter has her own; equal to the cell's label value − 1), `t`, `y`, `x`, `quality`, `lineage_id`, `parent_track_id`, `generation` |
+| File                                                               | Description                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FluoroFate_Segmentation/<image>_segmentation.tif`               | Segmentation masks (T, Y, X), uint16 — from Cellpose or fluorescence segmentation (the two use the same name, so a later run overwrites an earlier one in the same folder)                                                                                   |
+| `FluoroFate_Linked_Tracks/<labels>/linked_labels_trackmate.tiff` | Labels with consistent cell identities across time (T, Y, X), uint32 — one sub-folder per label stack                                                                                                                                                        |
+| `FluoroFate_Linked_Tracks/<labels>/trackmate_tracks.csv`         | TrackMate output for each tracked cell at each frame: `track_id` (one per cell, so after a division each daughter has her own; equal to the cell's label value − 1), `t`, `y`, `x`, `quality`, `lineage_id`, `parent_track_id`, `generation` |
 
 ### Per-Cell, Per-Frame Output
 
 All analysis outputs are saved in a per-image sub-folder (named after the TIFF) of the analysis folder.
 
-| File                    | Description                                                                                                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| File                    | Description                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `per_frame_cells.csv` | **The main analysis output.** One row per (frame, cell), consolidating area, raw fluorescence, thresholded positive area, fate flags for the selected analysis mode, and lineage info |
 
 Columns (in order):
@@ -344,22 +393,22 @@ Fluorophore columns are grouped by type (all Fluorescence columns, then all Thre
 
 Output names include the analysis mode (`persistent`, `dynamic` or `fucci`) and the frame-presence setting (e.g. `cells_in_40_pct_frames`). Plots are written only for the plot types ticked on the analysis page, in each ticked format (`.png`, `.jpeg`, `.svg`, `.pdf`). Timeline and trajectory plots made with **Zero tracks** selected have `_zeroed` added to their names.
 
-| File (shown for persistent mode, 40%)                         | Description                                                                 |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `percentages_persistent_cells_in_40_pct_frames.csv`           | Percentage of cells in each fate/category at each frame (written whatever plots are ticked, provided at least one cell passes the frame-presence filter) |
-| `percentages_persistent_cells_in_40_pct_frames.png`           | `% positive over time` — percentage curves (persistent mode adds a Total line) |
-| `persistent_timelines_cells_in_40_pct_frames.png`             | `Cell fate timelines` — one horizontal bar per cell, coloured by fate/category at each frame (in persistent mode a cell is grey until the frame it first becomes positive) |
-| `persistent_trajectories_cells_in_40_pct_frames.png`          | `Cell trajectories` — XY trajectories with a dot per frame, coloured by fate/category (division links are drawn only when lineage is recorded) |
+| File (shown for persistent mode, 40%)                  | Description                                                                                                                                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `percentages_persistent_cells_in_40_pct_frames.csv`  | Percentage of cells in each fate/category at each frame (written whatever plots are ticked, provided at least one cell passes the frame-presence filter)                      |
+| `percentages_persistent_cells_in_40_pct_frames.png`  | `% positive over time` — percentage curves (persistent mode adds a Total line)                                                                                             |
+| `persistent_timelines_cells_in_40_pct_frames.png`    | `Cell fate timelines` — one horizontal bar per cell, coloured by fate/category at each frame (in persistent mode a cell is grey until the frame it first becomes positive) |
+| `persistent_trajectories_cells_in_40_pct_frames.png` | `Cell trajectories` — XY trajectories with a dot per frame, coloured by fate/category (division links are drawn only when lineage is recorded)                             |
 
 In persistent mode, the percentage table has a `frame` column, one `{Fluorophore}_pct` column per fluorophore and `total_positive_pct`; each value is a cumulative percentage of all cells that pass the frame-presence filter, so the denominator is the same in every frame. In dynamic and FUCCI/C3\* modes it has a `frame` column and one `{category}_pct` column for each category that occurs (alphabetical, with `negative_pct` last), so the columns can differ between images; each value is a percentage of the cells present in that frame. If no cells pass the frame-presence filter, the percentage table and plots are not written for that image.
 
 ### Single-Frame (2D) Outputs
 
-| File                     | Description                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `per_cell.csv`           | One row per cell: `Cell ID`, `Cell Area (pixels)`, `{Fluorophore} Fluorescence (Sum)`, `Thresholded {Fluorophore} Area (Pixels)`, `{Fluorophore} Positive?`, `{Fluorophore} Threshold Method` |
-| `summary.csv`            | One row: `filename`, `n_cells`, and `percent_positive_{Fluorophore}` for each channel                         |
-| `percent_positive.png`   | Bar chart of the percentage of positive cells per channel (in each ticked format)                             |
+| File                     | Description                                                                                                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `per_cell.csv`         | One row per cell: `Cell ID`, `Cell Area (pixels)`, `{Fluorophore} Fluorescence (Sum)`, `Thresholded {Fluorophore} Area (Pixels)`, `{Fluorophore} Positive?`, `{Fluorophore} Threshold Method` |
+| `summary.csv`          | One row: `filename`, `n_cells`, and `percent_positive_{Fluorophore}` for each channel                                                                                                               |
+| `percent_positive.png` | Bar chart of the percentage of positive cells per channel (in each ticked format)                                                                                                                         |
 
 ### Notes on Output Data
 
