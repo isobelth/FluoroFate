@@ -376,6 +376,7 @@ All analysis outputs are saved in a per-image sub-folder (named after the TIFF) 
 Columns (in order):
 
 - `Frame ID` (starting at 0), `Cell ID` (the cell's label value in the linked label stack), `Track ID` (`Cell ID` − 1, the `track_id` in `trackmate_tracks.csv`), `Lineage ID`, `Parent Track ID`, `Generation`
+- `Centroid X (pixels)`, `Centroid Y (pixels)` — the cell mask's centroid (mean pixel position; X = column, Y = row, origin at the top-left of the image)
 - `Cell Area (pixels)`
 - `{Fluorophore} Fluorescence (Sum)` — summed raw intensity inside the cell mask (no thresholding)
 - `Thresholded {Fluorophore} Area (Pixels)` — thresholded positive pixels inside this cell's mask at this frame

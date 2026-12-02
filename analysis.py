@@ -128,10 +128,14 @@ def compute_per_cell_intensity_area(linked_labels, fluorophore_stacks):
         for cell_id in cell_ids:
             # Pixels belonging to this cell
             cell_mask = label_image == cell_id
+            # Centroid: mean pixel position (x = column, y = row)
+            rows_y, cols_x = np.nonzero(cell_mask)
             row = {
                 "frame": frame_index,
                 "cell_id": int(cell_id),
-                "area_px": int(np.sum(cell_mask))
+                "area_px": int(rows_y.size),
+                "centroid_x": float(cols_x.mean()),
+                "centroid_y": float(rows_y.mean()),
             }
 
             # Measure fluorescence inside this cell
@@ -933,13 +937,14 @@ def run_analysis(original_image, linked_labels, tracks_df, channel_settings,is_2
 
     rename_map = {
         "frame": "Frame ID", "cell_id": "Cell ID", "area_px": "Cell Area (pixels)",
+        "centroid_x": "Centroid X (pixels)", "centroid_y": "Centroid Y (pixels)",
         "track_id": "Track ID", "lineage_id": "Lineage ID",
         "parent_track_id": "Parent Track ID", "generation": "Generation",
     }
     for name in fluorophore_names:
         rename_map[f"{name}_total_intensity"] = f"{name} Fluorescence (Sum)"
     per_frame_cells_df = per_frame_cells_df.rename(columns=rename_map)
-    column_order = ["Frame ID", "Cell ID", "Track ID", "Lineage ID", "Parent Track ID", "Generation", "Cell Area (pixels)"]
+    column_order = ["Frame ID", "Cell ID", "Track ID", "Lineage ID", "Parent Track ID", "Generation", "Centroid X (pixels)", "Centroid Y (pixels)", "Cell Area (pixels)"]
     column_order += [f"{name} Fluorescence (Sum)" for name in fluorophore_names]
     column_order += [f"Thresholded {name} Area (Pixels)" for name in fluorophore_names]
     column_order += [f"{name} Threshold Method" for name in fluorophore_names]
