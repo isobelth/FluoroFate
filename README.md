@@ -143,6 +143,37 @@ If it prints True, GPU acceleration is enabled. (The first cell of the notebook 
 
 With `new_gui.ipynb` open and the `fluorofate` kernel selected, click the **Run All** button at the top of the notebook (the double-play ▶▶ icon). The FluoroFate graphical interface will open in a napari window, docked on the right-hand side.
 
+### Linux (Debian/Ubuntu, venv)
+
+On Debian or Ubuntu you can install FluoroFate into a Python virtual environment instead of using conda. From the FluoroFate folder, run:
+
+```bash
+bash setup_fluorofate_venv.sh [--venv DIR] [--gpu | --cpu] [--apt]
+```
+
+- `--venv DIR`: where to create the venv (default: `$HOME/venvs/fluorofate`)
+- `--cpu`: CPU-only PyTorch (default if no NVIDIA GPU is detected; much smaller)
+- `--gpu`: CUDA 12.6 PyTorch build (default if `nvidia-smi` works)
+- `--apt`: also install the system libraries Qt/napari need (uses `sudo`)
+
+For example, `bash setup_fluorofate_venv.sh --apt --cpu`. The script uses Python 3.11 (installing it with [uv](https://docs.astral.sh/uv/) if `python3.11` is not found), installs the package versions pinned in `requirements-linux.lock.txt`, registers a Jupyter kernel called **FluoroFate (venv)**, and finishes by checking the main imports.
+
+To launch FluoroFate, use the venv's Python interpreter (`~/venvs/fluorofate/bin/python` by default):
+
+- **VS Code:** open the FluoroFate folder and `new_gui.ipynb`, click the kernel picker, choose **Python Environments → ~/venvs/fluorofate/bin/python** (or the **FluoroFate (venv)** kernel), then click **Run All**.
+- **JupyterLab:** JupyterLab is not installed by the script, so add it to the venv first:
+
+  ```bash
+  source ~/venvs/fluorofate/bin/activate
+  pip install jupyterlab
+  cd /path/to/FluoroFate
+  jupyter lab new_gui.ipynb
+  ```
+
+  Then choose the **FluoroFate (venv)** kernel and run all cells.
+
+The first run downloads Cellpose's model (about 1.2 GB), and the first tracking run downloads FIJI/TrackMate, so both need an internet connection.
+
 ### Input Data Format
 
 FluoroFate accepts **timelapse TIFFs** with axes `(T, C, Y, X)` and **static multichannel TIFFs** with axes `(C, Y, X)`. Any TIFF with one timepoint is treated as a static image. At least one channel to segment from (usually brightfield) and one fluorescence channel are required: single-channel stacks `(T, Y, X)` and single images `(Y, X)` can be opened, but they cannot be analysed, because their only channel is used for segmentation (FluoroFate only tells you this when you click **Run analysis**). Supported file extensions: `.tif`, `.tiff`.
